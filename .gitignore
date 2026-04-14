@@ -1,0 +1,37 @@
+# 機密檔（含 API keys）
+.env
+.env.bak
+pionex-bot/.env
+pionex-bot/.env.bak
+pionex-bot/state.bak/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Logs
+pionex-bot/*.log
+pionex-bot/*.error.log
+pionex-bot/logs/
+logs/
+
+# State（透過 GitHub Release 同步，不進 git 歷史）
+pionex-bot/state/*.json
+pionex-bot/state.bak/
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Build artifacts
+dist/
+build/
+*.tar.gz

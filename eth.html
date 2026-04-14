@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PiTrader">
+<meta name="theme-color" content="#0a1520">
+<title>Ξ ETH — 三刀流信號儀表板</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lightweight-charts@3.8.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#050a0e;--surface:#0a1520;--border:#0d2233;--accent:#627eea;--accent2:#a855f7;--bull:#00ff88;--bear:#ff3366;--text:#c8e6f5;--muted:#4a7a9b;--up:#00ff88;--down:#ff3366;--gold:#ffd700;--mono:'Share Tech Mono',monospace;--sans:'Exo 2',sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;background-image:radial-gradient(ellipse at 10% 20%,rgba(98,126,234,.05) 0%,transparent 50%),radial-gradient(ellipse at 90% 80%,rgba(168,85,247,.04) 0%,transparent 50%)}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(98,126,234,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(98,126,234,.02) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0}
+
+/* NAV */
+nav{display:flex;background:#0a1520;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:200;overflow-x:auto}
+nav a{padding:10px 16px;font-family:var(--mono);font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;color:#4a7a9b;transition:all .2s}
+nav a:hover{color:var(--text)}
+nav a.active{border-bottom-color:var(--accent);color:var(--accent);background:rgba(98,126,234,.08)}
+
+/* HEADER */
+.header{border-bottom:1px solid var(--border);padding:16px 20px;background:rgba(5,10,14,.96);backdrop-filter:blur(20px);position:relative;z-index:1}
+.header-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.title{font-family:var(--mono);font-size:22px;font-weight:900;color:var(--accent);letter-spacing:2px}
+.price-big{font-family:var(--mono);font-size:28px;font-weight:900;color:var(--text)}
+.price-chg{font-family:var(--mono);font-size:13px;margin-left:8px}
+.signal-badge{display:inline-block;padding:6px 16px;border-radius:6px;font-family:var(--mono);font-size:14px;font-weight:900;letter-spacing:2px}
+.badge-long{background:rgba(0,255,136,.15);border:1px solid var(--bull);color:var(--bull)}
+.badge-short{background:rgba(255,51,102,.15);border:1px solid var(--bear);color:var(--bear)}
+.badge-hold{background:rgba(74,122,155,.15);border:1px solid var(--muted);color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+.dot.live{background:var(--up);box-shadow:0 0 8px var(--up);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.refresh-btn{font-family:var(--mono);font-size:11px;padding:5px 12px;border:1px solid var(--accent);border-radius:4px;background:transparent;color:var(--accent);cursor:pointer;transition:all .2s}
+.refresh-btn:hover{background:rgba(98,126,234,.1)}
+
+/* LAYOUT */
+.wrap{max-width:1400px;margin:0 auto;padding:16px 20px;position:relative;z-index:1}
+.grid2{display:grid;grid-template-columns:1fr 320px;gap:16px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+
+/* CHART */
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.chart-title{padding:12px 16px;font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:2px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.chart-legend{display:flex;gap:14px;font-size:10px;font-family:var(--mono)}
+.leg{display:flex;align-items:center;gap:4px}
+.leg-dot{width:10px;height:3px;border-radius:2px}
+#ethChart{height:400px;width:100%}
+
+/* SIDEBAR */
+.sidebar{display:flex;flex-direction:column;gap:12px}
+
+/* CARD */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+.card-title{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:3px;text-transform:uppercase;margin-bottom:12px}
+
+/* SIGNAL ROW */
+.sig-row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border)}
+.sig-row:last-child{border-bottom:none}
+.sig-label{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.sig-val{font-family:var(--mono);font-size:12px;color:var(--text);font-weight:700}
+.sig-val.long{color:var(--bull)}
+.sig-val.short{color:var(--bear)}
+.sig-val.hold{color:var(--muted)}
+
+/* MA BARS */
+.ma-item{margin-bottom:10px}
+.ma-label{display:flex;justify-content:space-between;margin-bottom:4px;font-family:var(--mono);font-size:10px}
+.ma-bar{height:4px;border-radius:2px;background:var(--border)}
+.ma-fill{height:100%;border-radius:2px;transition:width .5s}
+
+/* GRID RANGE */
+.range-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:10px}
+.range-bar{height:8px;border-radius:4px;background:var(--border);position:relative;margin:8px 0}
+.range-fill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--bull),var(--accent))}
+.range-cursor{position:absolute;top:-4px;width:4px;height:16px;background:#fff;border-radius:2px;transform:translateX(-50%)}
+
+/* LAST UPDATE */
+.last-upd{font-family:var(--mono);font-size:10px;color:#2a4a5e;text-align:center;margin-top:14px}
+</style>
+</head>
+<body>
+
+<nav>
+  <a href="/">Trading</a>
+  <a href="/polymarket">Polymarket</a>
+  <a href="/nba">NBA</a>
+  <a href="/btc">BTC</a>
+  <a href="/eth" class="active">ETH</a>
+</nav>
+
+<div class="header">
+  <div class="header-row">
+    <div>
+      <div class="title">Ξ ETH/USDT PERP</div>
+      <div style="margin-top:4px;display:flex;align-items:center;gap:8px">
+        <span class="dot live"></span>
+        <span class="price-big" id="curPrice">--</span>
+        <span class="price-chg" id="priceChg"></span>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+      <span class="signal-badge badge-hold" id="sigBadge">LOADING</span>
+      <button class="refresh-btn" onclick="loadAll()">⟳ 刷新</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="grid2">
+
+    <!-- K線圖 -->
+    <div>
+      <div class="chart-card">
+        <div class="chart-title">
+          <span>60M K線 — 三刀流均線</span>
+          <div class="chart-legend">
+            <div class="leg"><div class="leg-dot" style="background:#ef4444"></div> 劉備</div>
+            <div class="leg"><div class="leg-dot" style="background:#f59e0b"></div> 關羽</div>
+            <div class="leg"><div class="leg-dot" style="background:#22d3ee"></div> 張飛</div>
+          </div>
+        </div>
+        <div id="ethChart"></div>
+      </div>
+      <div class="last-upd" id="lastUpd">--</div>
+    </div>
+
+    <!-- 側邊欄 -->
+    <div class="sidebar">
+
+      <!-- 信號狀態 -->
+      <div class="card">
+        <div class="card-title">▸ 信號狀態</div>
+        <div class="sig-row">
+          <span class="sig-label">信號</span>
+          <span class="sig-val" id="sigState">--</span>
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">方向</span>
+          <span class="sig-val" id="sigDir">--</span>
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">今日翻轉</span>
+          <span class="sig-val" id="flipsToday">--</span>
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">Bot 狀態</span>
+          <span class="sig-val" id="botStatus">--</span>
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">Bot 方向</span>
+          <span class="sig-val" id="botTrend">--</span>
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">最後檢查</span>
+          <span class="sig-val" id="lastCheck" style="font-size:10px">--</span>
+        </div>
+      </div>
+
+      <!-- 均線數值 -->
+      <div class="card">
+        <div class="card-title">▸ 三刀流均線 (MA)</div>
+        <div class="ma-item">
+          <div class="ma-label">
+            <span style="color:#ef4444">劉備 MA200</span>
+            <span id="lbVal" style="font-family:var(--mono)">--</span>
+          </div>
+          <div class="ma-bar"><div class="ma-fill" id="lbBar" style="background:#ef4444;width:0%"></div></div>
+        </div>
+        <div class="ma-item">
+          <div class="ma-label">
+            <span style="color:#f59e0b">關羽 MA50</span>
+            <span id="gyVal" style="font-family:var(--mono)">--</span>
+          </div>
+          <div class="ma-bar"><div class="ma-fill" id="gyBar" style="background:#f59e0b;width:0%"></div></div>
+        </div>
+        <div class="ma-item">
+          <div class="ma-label">
+            <span style="color:#22d3ee">張飛 MA20</span>
+            <span id="zfVal" style="font-family:var(--mono)">--</span>
+          </div>
+          <div class="ma-bar"><div class="ma-fill" id="zfBar" style="background:#22d3ee;width:0%"></div></div>
+        </div>
+        <div class="sig-row" style="margin-top:8px">
+          <span class="sig-label">GY 距離</span>
+          <span class="sig-val" id="gyDist">--</span>
+        </div>
+      </div>
+
+      <!-- 網格範圍 -->
+      <div class="card">
+        <div class="card-title">▸ 網格範圍</div>
+        <div class="range-box">
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--muted)">
+            <span id="gridBottom">--</span>
+            <span id="gridTop">--</span>
+          </div>
+          <div class="range-bar" id="rangeBar">
+            <div class="range-fill" id="rangeFill" style="width:0%"></div>
+            <div class="range-cursor" id="rangeCursor" style="left:50%"></div>
+          </div>
+          <div style="font-family:var(--mono);font-size:11px;text-align:center;color:var(--text)" id="rangeStatus">--</div>
+        </div>
+        <div class="sig-row" style="margin-top:10px">
+          <span class="sig-label">槓桿</span>
+          <span class="sig-val">5x</span>
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">投入</span>
+          <span class="sig-val" id="investment">--</span>
+        </div>
+        <div class="sig-row">
+          <span class="sig-label">網格數</span>
+          <span class="sig-val" id="gridRows">--</span>
+        </div>
+      </div>
+
+    </div><!-- sidebar -->
+  </div>
+</div>
+
+<script>
+// ── 設定 (ETH) ────────────────────────────────────────────
+const CFG = {
+  symbol: 'ETH_USDT_PERP',
+  botName: 'eth',
+  lb: 200, gy: 50, zf: 20,
+  dist: 2.0,
+};
+
+// ── 圖表 ──────────────────────────────────────────────────
+let chart, candleSeries, lbSeries, gySeries, zfSeries;
+
+function initChart() {
+  const el = document.getElementById('ethChart');
+  chart = LightweightCharts.createChart(el, {
+    layout: { background: { color: '#0a1520' }, textColor: '#4a7a9b' },
+    grid: { vertLines: { color: '#0d2233' }, horzLines: { color: '#0d2233' } },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    rightPriceScale: { borderColor: '#0d2233' },
+    timeScale: { borderColor: '#0d2233', timeVisible: true, secondsVisible: false },
+    handleScroll: true, handleScale: true,
+  });
+  const ro = new ResizeObserver(() => chart.applyOptions({ width: el.clientWidth }));
+  ro.observe(el);
+
+  candleSeries = chart.addCandlestickSeries({
+    upColor: '#00ff88', downColor: '#ff3366',
+    borderUpColor: '#00ff88', borderDownColor: '#ff3366',
+    wickUpColor: '#00ff88', wickDownColor: '#ff3366',
+  });
+  lbSeries = chart.addLineSeries({ color: '#ef4444', lineWidth: 2, title: '劉備' });
+  gySeries = chart.addLineSeries({ color: '#f59e0b', lineWidth: 2, title: '關羽' });
+  zfSeries = chart.addLineSeries({ color: '#22d3ee', lineWidth: 1, title: '張飛' });
+}
+
+// ── SMA ───────────────────────────────────────────────────
+function sma(arr, period) {
+  const res = [];
+  for (let i = 0; i < arr.length; i++) {
+    if (i < period - 1) { res.push(null); continue; }
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += arr[j];
+    res.push(sum / period);
+  }
+  return res;
+}
+
+// ── 拉取K線 ───────────────────────────────────────────────
+async function loadChart() {
+  try {
+    const r = await fetch(`/api/klines?symbol=${CFG.symbol}&interval=60M&limit=500`);
+    const data = await r.json();
+    const klines = (data.data || data).klines || data.data?.klines || [];
+    if (!klines.length) return;
+
+    const sorted = klines.sort((a,b) => a.time - b.time);
+    const candles = sorted.map(k => ({
+      time: Math.floor(k.time / 1000),
+      open: +k.open, high: +k.high, low: +k.low, close: +k.close
+    }));
+    candleSeries.setData(candles);
+
+    // MA計算
+    const closes = sorted.map(k => +k.close);
+    const lbArr = sma(closes, CFG.lb);
+    const gyArr = sma(closes, CFG.gy);
+    const zfArr = sma(closes, CFG.zf);
+
+    const toSeries = (arr) => arr
+      .map((v,i) => v !== null ? { time: candles[i].time, value: v } : null)
+      .filter(Boolean);
+
+    lbSeries.setData(toSeries(lbArr));
+    gySeries.setData(toSeries(gyArr));
+    zfSeries.setData(toSeries(zfArr));
+
+    // 更新均線數值
+    const lastClose = closes[closes.length - 1];
+    const lb = lbArr[lbArr.length - 1];
+    const gy = gyArr[gyArr.length - 1];
+    const zf = zfArr[zfArr.length - 1];
+
+    document.getElementById('lbVal').textContent = lb ? lb.toFixed(1) : '--';
+    document.getElementById('gyVal').textContent = gy ? gy.toFixed(1) : '--';
+    document.getElementById('zfVal').textContent = zf ? zf.toFixed(1) : '--';
+
+    if (lb && gy && zf) {
+      const gyDist = Math.abs(lastClose - gy) / gy * 100;
+      document.getElementById('gyDist').textContent = gyDist.toFixed(2) + '%';
+      const clz = gyDist >= CFG.dist ? 'long' : 'hold';
+      document.getElementById('gyDist').className = 'sig-val ' + clz;
+
+      // MA bar 寬度 (相對於 lb 作為基準)
+      const base = lb;
+      const pct = v => Math.min(100, Math.max(0, ((v - base * 0.95) / (base * 0.1)) * 100));
+      document.getElementById('lbBar').style.width = '60%';
+      document.getElementById('gyBar').style.width = pct(gy) + '%';
+      document.getElementById('zfBar').style.width = pct(zf) + '%';
+    }
+
+    chart.timeScale().fitContent();
+
+    // 目前價格
+    document.getElementById('curPrice').textContent = '$' + lastClose.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+  } catch(e) {
+    console.error('Chart error:', e);
+  }
+}
+
+// ── 拉取 Bot 狀態 ─────────────────────────────────────────
+async function loadState() {
+  try {
+    const r = await fetch('/api/state');
+    const all = await r.json();
+    const s = all[CFG.botName];
+    if (!s) return;
+
+    // Signal badge
+    const dir = s.current_direction;
+    const badge = document.getElementById('sigBadge');
+    if (dir === 1) {
+      badge.className = 'signal-badge badge-long';
+      badge.textContent = '▲ LONG';
+    } else if (dir === -1) {
+      badge.className = 'signal-badge badge-short';
+      badge.textContent = '▼ SHORT';
+    } else {
+      badge.className = 'signal-badge badge-hold';
+      badge.textContent = '— HOLD';
+    }
+
+    // 信號狀態
+    const sigMap = {1:'MAIN_LONG',2:'MAIN_SHORT',3:'CORR_SHORT',4:'BOUNCE_LONG',0:'HOLD'};
+    const sigText = sigMap[s.sig_state] || '--';
+    document.getElementById('sigState').textContent = sigText;
+    document.getElementById('sigState').className = 'sig-val ' + (dir===1?'long':dir===-1?'short':'hold');
+
+    document.getElementById('sigDir').textContent = dir===1?'LONG':dir===-1?'SHORT':'HOLD';
+    document.getElementById('sigDir').className = 'sig-val ' + (dir===1?'long':dir===-1?'short':'hold');
+
+    document.getElementById('flipsToday').textContent = (s.flips_today || 0) + ' 次';
+    document.getElementById('botStatus').textContent = s.bot_status || '--';
+    document.getElementById('botTrend').textContent = (s.bot_trend || '--').toUpperCase();
+    document.getElementById('botTrend').className = 'sig-val ' + (s.bot_trend==='long'?'long':s.bot_trend==='short'?'short':'hold');
+
+    if (s.last_check) {
+      const d = new Date(s.last_check);
+      document.getElementById('lastCheck').textContent = d.toLocaleString('zh-TW', {timeZone:'Asia/Taipei'});
+    }
+
+    // 最後更新
+    document.getElementById('lastUpd').textContent = '最後更新：' + new Date().toLocaleTimeString('zh-TW');
+
+  } catch(e) { console.error('State error:', e); }
+}
+
+// ── 拉取 Bot 設定（網格範圍） ─────────────────────────────
+async function loadBotConfig() {
+  try {
+    const r = await fetch('/api/bots');
+    const cfg = await r.json();
+    const bot = (cfg.bots || {})[CFG.botName];
+    if (!bot) return;
+
+    const bottom = +bot.grid_bottom;
+    const top = +bot.grid_top;
+    document.getElementById('gridBottom').textContent = '$' + bottom.toLocaleString();
+    document.getElementById('gridTop').textContent = '$' + top.toLocaleString();
+    document.getElementById('investment').textContent = bot.investment + ' USDT';
+    document.getElementById('gridRows').textContent = bot.grid_rows;
+
+    // 更新游標位置
+    const priceEl = document.getElementById('curPrice').textContent.replace(/[$,]/g,'');
+    const price = parseFloat(priceEl);
+    if (!isNaN(price) && top > bottom) {
+      const pct = Math.min(100, Math.max(0, (price - bottom) / (top - bottom) * 100));
+      document.getElementById('rangeFill').style.width = pct + '%';
+      document.getElementById('rangeCursor').style.left = pct + '%';
+
+      const inRange = price >= bottom && price <= top;
+      const margin = (top - bottom) * 0.05;
+      let status = '✅ 在網格範圍內';
+      let statusColor = 'var(--bull)';
+      if (!inRange) { status = '⚠️ 超出網格範圍！'; statusColor = 'var(--bear)'; }
+      else if (price < bottom + margin) { status = '⚠️ 接近網格下限'; statusColor = 'var(--warn, #f59e0b)'; }
+      else if (price > top - margin) { status = '⚠️ 接近網格上限'; statusColor = 'var(--warn, #f59e0b)'; }
+      document.getElementById('rangeStatus').textContent = status;
+      document.getElementById('rangeStatus').style.color = statusColor;
+    }
+  } catch(e) { console.error('Config error:', e); }
+}
+
+// ── 主流程 ────────────────────────────────────────────────
+async function loadAll() {
+  await Promise.all([loadChart(), loadState()]);
+  await loadBotConfig();
+}
+
+// 初始化
+initChart();
+loadAll();
+// 每60秒自動刷新
+setInterval(loadAll, 60000);
+</script>
+</body>
+</html>
