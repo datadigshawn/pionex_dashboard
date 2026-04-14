@@ -12,8 +12,7 @@
 import io
 import json
 import os
-import tempfile
-import time
+import traceback
 import urllib.request
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -38,101 +37,110 @@ TZ_TAIPEI = timezone(timedelta(hours=8))
 # ── 樣式（仿 HTML 版） ──────────────────────────────────
 st.markdown("""
 <style>
-  .main { background-color: #050a0e; color: #c8e6f5; }
   .stApp { background: #050a0e; }
-  h1, h2, h3 { font-family: 'Courier New', monospace; color: #00d4ff; letter-spacing: 2px; }
+  h1, h2, h3 { font-family: monospace; color: #00d4ff; letter-spacing: 2px; }
   .long-badge { background: rgba(0,255,136,.15); border: 1px solid #00ff88; color: #00ff88; padding: 4px 12px; border-radius: 4px; font-family: monospace; font-weight: 900; }
   .short-badge { background: rgba(255,51,102,.15); border: 1px solid #ff3366; color: #ff3366; padding: 4px 12px; border-radius: 4px; font-family: monospace; font-weight: 900; }
   .hold-badge { background: rgba(74,122,155,.15); border: 1px solid #4a7a9b; color: #4a7a9b; padding: 4px 12px; border-radius: 4px; font-family: monospace; font-weight: 900; }
-  [data-testid="stMetricValue"] { font-family: monospace; }
 </style>
 """, unsafe_allow_html=True)
 
 
 # ── 設定 ──────────────────────────────────────────────
-DATA_REPO = st.secrets.get("DATA_REPO", os.environ.get("DATA_REPO", "datadigshawn/pionex_dashboard"))
-DATA_TAG  = st.secrets.get("DATA_TAG",  os.environ.get("DATA_TAG",  "data-latest"))
+def _secret(key: str, default: str = "") -> str:
+    """從 st.secrets 或環境變數取值（兩者都沒有就用預設）。"""
+    try:
+        val = st.secrets.get(key)
+        if val:
+            return val
+    except Exception:
+        pass
+    return os.environ.get(key, default)
+
+
+DATA_REPO  = _secret("DATA_REPO",  "datadigshawn/pionex_dashboard")
+DATA_TAG   = _secret("DATA_TAG",   "data-latest")
 DATA_ASSET = "pionex_state.zip"
 
 BOTS_META = {
-    "btc":  {"symbol": "BTC_USDT_PERP",  "name": "BTC ₿",      "dp": 0, "color": "#f7931a"},
-    "eth":  {"symbol": "ETH_USDT_PERP",  "name": "ETH Ξ",      "dp": 2, "color": "#627eea"},
-    "sol":  {"symbol": "SOL_USDT_PERP",  "name": "SOL ◎",      "dp": 2, "color": "#14f195"},
-    "doge": {"symbol": "DOGE_USDT_PERP", "name": "DOGE 🐕",    "dp": 5, "color": "#c2a633"},
-    "paxg": {"symbol": "PAXG_USDT_PERP", "name": "PAXG 金",    "dp": 1, "color": "#ffd700"},
-    "xaut": {"symbol": "XAUT_USDT_PERP", "name": "XAUT 金",    "dp": 1, "color": "#ffb300"},
-    "slvx": {"symbol": "SLVX_USDT_PERP", "name": "SLVX 銀",    "dp": 2, "color": "#c0c0c0"},
-    "usox": {"symbol": "USOX_USDT_PERP", "name": "USOX 油",    "dp": 2, "color": "#2e5d8f"},
-    "qqqx": {"symbol": "QQQX_USDT_PERP", "name": "QQQX 納指",  "dp": 2, "color": "#00bfff"},
+    "btc":  {"symbol": "BTC_USDT_PERP",  "name": "BTC ₿",      "dp": 0},
+    "eth":  {"symbol": "ETH_USDT_PERP",  "name": "ETH Ξ",      "dp": 2},
+    "sol":  {"symbol": "SOL_USDT_PERP",  "name": "SOL ◎",      "dp": 2},
+    "doge": {"symbol": "DOGE_USDT_PERP", "name": "DOGE 🐕",    "dp": 5},
+    "paxg": {"symbol": "PAXG_USDT_PERP", "name": "PAXG 金",    "dp": 1},
+    "xaut": {"symbol": "XAUT_USDT_PERP", "name": "XAUT 金",    "dp": 1},
+    "slvx": {"symbol": "SLVX_USDT_PERP", "name": "SLVX 銀",    "dp": 2},
+    "usox": {"symbol": "USOX_USDT_PERP", "name": "USOX 油",    "dp": 2},
+    "qqqx": {"symbol": "QQQX_USDT_PERP", "name": "QQQX 納指",  "dp": 2},
 }
 
 SIG_NAMES = {1: "MAIN_LONG", 2: "MAIN_SHORT", 3: "CORR_SHORT", 4: "BOUNCE_LONG", 0: "HOLD"}
 
 
-# ── 資料載入 ────────────────────────────────────────────
+# ── 資料載入（不拋例外，回傳預設值）────────────────────────
 @st.cache_data(ttl=300, show_spinner=False)
 def load_bot_state_from_github() -> dict:
-    """從 GitHub Release 抓 pionex_state.zip 解壓。"""
     api = f"https://api.github.com/repos/{DATA_REPO}/releases/tags/{DATA_TAG}"
     try:
         req = urllib.request.Request(api, headers={"Accept": "application/vnd.github+json"})
-        with urllib.request.urlopen(req, timeout=15) as r:
+        with urllib.request.urlopen(req, timeout=10) as r:
             release = json.loads(r.read())
     except Exception as e:
-        return {"_error": f"無法取得 release: {e}"}
+        return {"_error": f"Release API: {e}"}
 
     asset_url = None
     for a in release.get("assets", []):
-        if a["name"] == DATA_ASSET:
-            asset_url = a["browser_download_url"]
+        if a.get("name") == DATA_ASSET:
+            asset_url = a.get("browser_download_url")
             break
     if not asset_url:
-        return {"_error": f"release 內無 {DATA_ASSET}"}
+        return {"_error": f"Release 找不到 {DATA_ASSET}"}
 
     try:
-        with urllib.request.urlopen(asset_url, timeout=30) as r:
+        with urllib.request.urlopen(asset_url, timeout=20) as r:
             zip_data = r.read()
-        state = {}
+        state: dict = {}
         with zipfile.ZipFile(io.BytesIO(zip_data)) as zf:
             for name in zf.namelist():
                 if name.endswith(".json"):
                     bot_name = Path(name).stem
-                    state[bot_name] = json.loads(zf.read(name))
+                    try:
+                        state[bot_name] = json.loads(zf.read(name))
+                    except Exception:
+                        pass
                 elif name.endswith(".toml"):
-                    state["_bots_toml"] = zf.read(name).decode("utf-8")
+                    state["_bots_toml"] = zf.read(name).decode("utf-8", errors="ignore")
         state["_synced_at"] = release.get("published_at", "")
         return state
     except Exception as e:
-        return {"_error": f"解壓失敗: {e}"}
+        return {"_error": f"下載/解壓: {e}"}
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def load_klines(symbol: str, interval: str = "60M", limit: int = 300) -> pd.DataFrame:
-    """Pionex 公開 API。"""
+def load_klines(symbol: str, interval: str = "60M", limit: int = 300):
     url = f"https://api.pionex.com/api/v1/market/klines?symbol={symbol}&interval={interval}&limit={limit}"
     try:
         r = httpx.get(url, timeout=15)
         r.raise_for_status()
         data = r.json()
-        klines = data.get("data", {}).get("klines", []) or []
+        klines = (data.get("data") or {}).get("klines") or []
         if not klines:
-            return pd.DataFrame()
+            return pd.DataFrame(), "無資料"
         df = pd.DataFrame(klines)
-        df["time"] = pd.to_datetime(df["time"].astype(np.int64), unit="ms", utc=True)
+        df["time"] = pd.to_datetime(df["time"].astype("int64"), unit="ms", utc=True)
         for c in ["open", "high", "low", "close", "volume"]:
             df[c] = pd.to_numeric(df[c], errors="coerce")
-        return df.sort_values("time").reset_index(drop=True)
+        return df.sort_values("time").reset_index(drop=True), None
     except Exception as e:
-        st.error(f"載入 {symbol} K 線失敗：{e}")
-        return pd.DataFrame()
+        return pd.DataFrame(), str(e)
 
 
-def sma(series: pd.Series, period: int) -> pd.Series:
+def sma(series, period: int):
     return series.rolling(period, min_periods=period).mean()
 
 
-# ── UI 元件 ────────────────────────────────────────────
-def render_signal_badge(direction: int, signal_name: str = "") -> str:
+# ── UI ─────────────────────────────────────────────────
+def signal_badge_html(direction: int, signal_name: str = "") -> str:
     if direction == 1:
         return f'<span class="long-badge">▲ LONG {signal_name}</span>'
     if direction == -1:
@@ -144,12 +152,13 @@ def render_bot_panel(bot_key: str, state: dict):
     meta = BOTS_META[bot_key]
     s = state.get(bot_key, {})
 
-    df = load_klines(meta["symbol"], interval="60M", limit=300)
-    if df.empty:
-        st.warning(f"{meta['name']} 無法取得 K 線")
+    with st.spinner(f"載入 {meta['name']} 即時行情..."):
+        df, err = load_klines(meta["symbol"], "60M", 300)
+
+    if err or df.empty:
+        st.warning(f"⚠️ 無法取得 {meta['symbol']} K 線: {err or '空資料'}")
         return
 
-    # MA 計算（三刀流：劉備 200、關羽 50、張飛 20）
     df["ma_liubei"]   = sma(df["close"], 200)
     df["ma_guanyu"]   = sma(df["close"], 50)
     df["ma_zhangfei"] = sma(df["close"], 20)
@@ -158,29 +167,28 @@ def render_bot_panel(bot_key: str, state: dict):
     prev_close = float(df["close"].iloc[-2]) if len(df) >= 2 else last_close
     chg_pct = (last_close - prev_close) / prev_close * 100 if prev_close else 0
 
-    # 標題行
     col1, col2, col3 = st.columns([2, 2, 3])
     with col1:
         st.markdown(f"### {meta['name']}")
     with col2:
         st.metric(
-            label="現價（USDT）",
+            label="現價 (USDT)",
             value=f"{last_close:,.{meta['dp']}f}",
             delta=f"{chg_pct:+.2f}%",
         )
     with col3:
         direction = s.get("current_direction", 0)
         sig_name = SIG_NAMES.get(s.get("sig_state", 0), "")
-        st.markdown(render_signal_badge(direction, sig_name), unsafe_allow_html=True)
+        st.markdown(signal_badge_html(direction, sig_name), unsafe_allow_html=True)
         if s.get("last_check"):
             try:
                 dt = datetime.fromisoformat(s["last_check"].replace("Z", "+00:00"))
                 dt_tw = dt.astimezone(TZ_TAIPEI)
-                st.caption(f"最後更新：{dt_tw.strftime('%Y-%m-%d %H:%M')} 台北")
+                st.caption(f"最後掃描：{dt_tw.strftime('%Y-%m-%d %H:%M')} 台北")
             except Exception:
                 pass
 
-    # K 線圖 + MA
+    # K 線 + MA
     fig = go.Figure()
     fig.add_trace(go.Candlestick(
         x=df["time"], open=df["open"], high=df["high"], low=df["low"], close=df["close"],
@@ -205,40 +213,54 @@ def render_bot_panel(bot_key: str, state: dict):
     )
     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
-    # MA 數值 + 資訊
+    # MA 數值
     c1, c2, c3, c4 = st.columns(4)
-    if not pd.isna(df["ma_liubei"].iloc[-1]):
-        c1.metric("劉備 MA200", f"{df['ma_liubei'].iloc[-1]:,.{meta['dp']}f}")
-    if not pd.isna(df["ma_guanyu"].iloc[-1]):
-        c2.metric("關羽 MA50",  f"{df['ma_guanyu'].iloc[-1]:,.{meta['dp']}f}")
-    if not pd.isna(df["ma_zhangfei"].iloc[-1]):
-        c3.metric("張飛 MA20",  f"{df['ma_zhangfei'].iloc[-1]:,.{meta['dp']}f}")
-    if not pd.isna(df["ma_guanyu"].iloc[-1]):
-        gy_dist = abs(last_close - df["ma_guanyu"].iloc[-1]) / df["ma_guanyu"].iloc[-1] * 100
+    lb_last = df["ma_liubei"].iloc[-1]
+    gy_last = df["ma_guanyu"].iloc[-1]
+    zf_last = df["ma_zhangfei"].iloc[-1]
+    if pd.notna(lb_last):
+        c1.metric("劉備 MA200", f"{lb_last:,.{meta['dp']}f}")
+    if pd.notna(gy_last):
+        c2.metric("關羽 MA50",  f"{gy_last:,.{meta['dp']}f}")
+    if pd.notna(zf_last):
+        c3.metric("張飛 MA20",  f"{zf_last:,.{meta['dp']}f}")
+    if pd.notna(gy_last):
+        gy_dist = abs(last_close - gy_last) / gy_last * 100
         c4.metric("GY 距離", f"{gy_dist:.2f}%")
 
     st.caption(f"今日翻轉次數：{s.get('flips_today', 0)}｜狀態：{'已初始化' if s.get('initialized') else '未初始化'}")
 
 
 # ── 主畫面 ─────────────────────────────────────────────
-st.title("🗡 三刀流 Pionex 儀表板")
-st.caption(f"即時 Pionex 公開 K 線 + 本機 Bot 狀態同步 · 更新 {datetime.now(TZ_TAIPEI).strftime('%Y-%m-%d %H:%M')}")
+try:
+    st.title("🗡 三刀流 Pionex 儀表板")
+    st.caption(f"即時 Pionex 公開 K 線 + 本機 Bot 狀態同步 · {datetime.now(TZ_TAIPEI).strftime('%Y-%m-%d %H:%M')} 台北")
 
-state = load_bot_state_from_github()
+    state = load_bot_state_from_github()
 
-if "_error" in state:
-    st.error(f"⚠️ 從 GitHub 載入 bot 狀態失敗：{state['_error']}")
-    st.info("只顯示即時行情；bot 狀態需要 Mac mini 端同步到 GitHub Release")
-else:
-    synced = state.get("_synced_at", "?")
-    st.success(f"✅ Bot 狀態已同步（GitHub Release: {DATA_TAG}｜published: {synced}）")
+    if "_error" in state:
+        st.error(f"⚠️ Bot 狀態載入失敗：{state['_error']}")
+        st.info("只顯示即時行情；Bot 狀態需要 Mac mini 端同步到 GitHub Release")
+    else:
+        synced = state.get("_synced_at", "?")
+        st.success(f"✅ Bot 狀態已同步（tag: {DATA_TAG}｜published: {synced}）")
 
-# Tab 顯示各 bot
-tab_labels = [BOTS_META[k]["name"] for k in BOTS_META]
-tabs = st.tabs(tab_labels)
-for tab, key in zip(tabs, BOTS_META.keys()):
-    with tab:
-        render_bot_panel(key, state)
+    # 側邊欄：選標的（只渲染一個面板，避免 9 次 API 同時打）
+    bot_labels = {k: v["name"] for k, v in BOTS_META.items()}
+    selected = st.radio(
+        "選擇標的",
+        list(BOTS_META.keys()),
+        format_func=lambda k: bot_labels[k],
+        horizontal=True,
+        key="bot_selector",
+    )
+    st.markdown("---")
+    render_bot_panel(selected, state)
 
-st.markdown("---")
-st.caption("資料來源：Pionex 公開 API + GitHub Release｜不是投資建議")
+    st.markdown("---")
+    st.caption(f"資料來源：Pionex 公開 API + GitHub Release `{DATA_REPO}:{DATA_TAG}`｜不是投資建議")
+    st.caption("💡 提示：每 60 秒 K 線自動刷新快取；狀態每 5 分鐘重讀 GitHub Release")
+
+except Exception as e:
+    st.error(f"App 發生未預期錯誤：{e}")
+    st.code(traceback.format_exc())
