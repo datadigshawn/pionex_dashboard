@@ -34,14 +34,101 @@ st.set_page_config(
 
 TZ_TAIPEI = timezone(timedelta(hours=8))
 
-# ── 樣式（仿 HTML 版） ──────────────────────────────────
+# ── 樣式（手機友善，文字大+對比高）─────────────────────
 st.markdown("""
 <style>
-  .stApp { background: #050a0e; }
-  h1, h2, h3 { font-family: monospace; color: #00d4ff; letter-spacing: 2px; }
-  .long-badge { background: rgba(0,255,136,.15); border: 1px solid #00ff88; color: #00ff88; padding: 4px 12px; border-radius: 4px; font-family: monospace; font-weight: 900; }
-  .short-badge { background: rgba(255,51,102,.15); border: 1px solid #ff3366; color: #ff3366; padding: 4px 12px; border-radius: 4px; font-family: monospace; font-weight: 900; }
-  .hold-badge { background: rgba(74,122,155,.15); border: 1px solid #4a7a9b; color: #4a7a9b; padding: 4px 12px; border-radius: 4px; font-family: monospace; font-weight: 900; }
+  /* 整體背景 */
+  .stApp { background: #0a1020; }
+
+  /* 標題 */
+  h1 { color: #00d4ff !important; font-size: 32px !important; letter-spacing: 1px; margin-bottom: 4px; }
+  h2, h3 { color: #00d4ff !important; font-size: 22px !important; letter-spacing: 1px; }
+
+  /* Bot 總覽卡片 */
+  .bot-card {
+    background: linear-gradient(135deg, #0d1f33 0%, #0a1520 100%);
+    border: 1px solid #1a3450;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .bot-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .bot-name {
+    font-size: 20px;
+    font-weight: 900;
+    color: #fff;
+    letter-spacing: 1px;
+  }
+  .bot-price {
+    font-family: monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .bot-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .bot-signal { font-family: monospace; font-size: 13px; color: #88a8c8; font-weight: 700; }
+  .bot-flips  { font-family: monospace; font-size: 12px; color: #4a7a9b; }
+
+  /* 方向 Badge（大一點） */
+  .dir-long, .dir-short, .dir-hold {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-family: monospace;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 1px;
+  }
+  .dir-long  { background: rgba(0,255,136,.2); border: 1px solid #00ff88; color: #00ff88; }
+  .dir-short { background: rgba(255,51,102,.2); border: 1px solid #ff3366; color: #ff3366; }
+  .dir-hold  { background: rgba(100,120,140,.2); border: 1px solid #788aa0; color: #aac0d6; }
+
+  /* 詳情頁：大標題 */
+  .detail-title {
+    font-size: 36px;
+    font-weight: 900;
+    color: #fff;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+  }
+  .detail-price {
+    font-family: monospace;
+    font-size: 44px;
+    font-weight: 900;
+    color: #fff;
+    line-height: 1.1;
+  }
+  .detail-change-up   { color: #00ff88; font-size: 18px; font-weight: 700; font-family: monospace; }
+  .detail-change-down { color: #ff3366; font-size: 18px; font-weight: 700; font-family: monospace; }
+
+  /* metric 強化 */
+  [data-testid="stMetricValue"] {
+    font-family: monospace !important;
+    font-size: 24px !important;
+    color: #fff !important;
+  }
+  [data-testid="stMetricLabel"] {
+    font-size: 14px !important;
+    color: #88a8c8 !important;
+  }
+
+  /* selectbox */
+  .stSelectbox label { color: #88a8c8 !important; font-weight: 600; }
+
+  /* 一般文字對比 */
+  p, div { color: #c8e6f5; }
+  .caption { color: #88a8c8 !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -167,26 +254,34 @@ def render_bot_panel(bot_key: str, state: dict):
     prev_close = float(df["close"].iloc[-2]) if len(df) >= 2 else last_close
     chg_pct = (last_close - prev_close) / prev_close * 100 if prev_close else 0
 
-    col1, col2, col3 = st.columns([2, 2, 3])
-    with col1:
-        st.markdown(f"### {meta['name']}")
-    with col2:
-        st.metric(
-            label="現價 (USDT)",
-            value=f"{last_close:,.{meta['dp']}f}",
-            delta=f"{chg_pct:+.2f}%",
-        )
-    with col3:
-        direction = s.get("current_direction", 0)
-        sig_name = SIG_NAMES.get(s.get("sig_state", 0), "")
-        st.markdown(signal_badge_html(direction, sig_name), unsafe_allow_html=True)
-        if s.get("last_check"):
-            try:
-                dt = datetime.fromisoformat(s["last_check"].replace("Z", "+00:00"))
-                dt_tw = dt.astimezone(TZ_TAIPEI)
-                st.caption(f"最後掃描：{dt_tw.strftime('%Y-%m-%d %H:%M')} 台北")
-            except Exception:
-                pass
+    # 大標題 + 大價格
+    chg_class = "detail-change-up" if chg_pct >= 0 else "detail-change-down"
+    chg_arrow = "▲" if chg_pct >= 0 else "▼"
+
+    direction = s.get("current_direction", 0)
+    sig_name  = SIG_NAMES.get(s.get("sig_state", 0), "")
+    dir_class = "dir-long" if direction == 1 else ("dir-short" if direction == -1 else "dir-hold")
+    dir_icon  = "▲"         if direction == 1 else ("▼"         if direction == -1 else "—")
+    dir_label = "LONG"       if direction == 1 else ("SHORT"     if direction == -1 else "HOLD")
+
+    last_check_str = ""
+    if s.get("last_check"):
+        try:
+            dt = datetime.fromisoformat(s["last_check"].replace("Z", "+00:00"))
+            last_check_str = f"最後掃描：{dt.astimezone(TZ_TAIPEI).strftime('%m-%d %H:%M')} 台北"
+        except Exception:
+            pass
+
+    st.markdown(f"""
+    <div class="detail-title">{meta["name"]}</div>
+    <div class="detail-price">{last_close:,.{meta['dp']}f} <span style="font-size:16px;color:#88a8c8">USDT</span></div>
+    <div style="margin-top:6px">
+      <span class="{chg_class}">{chg_arrow} {chg_pct:+.2f}%</span>
+      &nbsp;&nbsp;
+      <span class="{dir_class}">{dir_icon} {dir_label} {sig_name}</span>
+    </div>
+    <div style="color:#88a8c8;font-size:13px;margin-top:8px">{last_check_str}</div>
+    """, unsafe_allow_html=True)
 
     # K 線 + MA
     fig = go.Figure()
@@ -266,34 +361,35 @@ try:
             pass
         return None
 
-    overview_rows = []
+    # 卡片式總覽（手機友善）
     for key, meta in BOTS_META.items():
         s = state.get(key, {})
         t = fetch_ticker(meta["symbol"])
         price = t["price"] if t else 0
         direction = s.get("current_direction", 0)
         sig = SIG_NAMES.get(s.get("sig_state", 0), "--")
-        dir_txt = "🟢 LONG" if direction == 1 else ("🔴 SHORT" if direction == -1 else "⚪ HOLD")
-        overview_rows.append({
-            "標的": meta["name"],
-            "現價": f"{price:,.{meta['dp']}f}" if price else "--",
-            "信號": sig,
-            "方向": dir_txt,
-            "今日翻轉": s.get("flips_today", 0),
-        })
+        flips = s.get("flips_today", 0)
 
-    st.dataframe(
-        pd.DataFrame(overview_rows),
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "標的": st.column_config.TextColumn(width="small"),
-            "現價": st.column_config.TextColumn(width="medium"),
-            "信號": st.column_config.TextColumn(width="medium"),
-            "方向": st.column_config.TextColumn(width="small"),
-            "今日翻轉": st.column_config.NumberColumn(width="small"),
-        },
-    )
+        dir_class = "dir-long" if direction == 1 else ("dir-short" if direction == -1 else "dir-hold")
+        dir_icon  = "▲"          if direction == 1 else ("▼"          if direction == -1 else "—")
+        dir_label = "LONG"        if direction == 1 else ("SHORT"      if direction == -1 else "HOLD")
+
+        price_str = f"{price:,.{meta['dp']}f}" if price else "--"
+
+        card_html = f"""
+        <div class="bot-card">
+          <div class="bot-card-header">
+            <span class="bot-name">{meta["name"]}</span>
+            <span class="bot-price">{price_str}</span>
+          </div>
+          <div class="bot-footer">
+            <span class="{dir_class}">{dir_icon} {dir_label}</span>
+            <span class="bot-signal">{sig}</span>
+            <span class="bot-flips">翻轉 {flips}x</span>
+          </div>
+        </div>
+        """
+        st.markdown(card_html, unsafe_allow_html=True)
 
     st.markdown("---")
     st.subheader("🔍 個別標的詳情")
