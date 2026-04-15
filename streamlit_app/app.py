@@ -245,16 +245,67 @@ try:
         synced = state.get("_synced_at", "?")
         st.success(f"✅ Bot 狀態已同步（tag: {DATA_TAG}｜published: {synced}）")
 
-    # 側邊欄：選標的（只渲染一個面板，避免 9 次 API 同時打）
+    # ── 總覽表：9 個標的一覽（只拉當前價格，輕量）──────────
+    st.subheader("📊 全標的總覽")
+
+    @st.cache_data(ttl=60, show_spinner=False)
+    def fetch_ticker(symbol: str):
+        try:
+            url = f"https://api.pionex.com/api/v1/market/tickers?symbol={symbol}"
+            r = httpx.get(url, timeout=10)
+            data = (r.json().get("data") or {}).get("tickers") or []
+            if data:
+                t = data[0]
+                return {
+                    "price": float(t.get("close", 0)),
+                    "high": float(t.get("high", 0)),
+                    "low": float(t.get("low", 0)),
+                    "change_24h": float(t.get("high", 0)) - float(t.get("low", 0)),
+                }
+        except Exception:
+            pass
+        return None
+
+    overview_rows = []
+    for key, meta in BOTS_META.items():
+        s = state.get(key, {})
+        t = fetch_ticker(meta["symbol"])
+        price = t["price"] if t else 0
+        direction = s.get("current_direction", 0)
+        sig = SIG_NAMES.get(s.get("sig_state", 0), "--")
+        dir_txt = "🟢 LONG" if direction == 1 else ("🔴 SHORT" if direction == -1 else "⚪ HOLD")
+        overview_rows.append({
+            "標的": meta["name"],
+            "現價": f"{price:,.{meta['dp']}f}" if price else "--",
+            "信號": sig,
+            "方向": dir_txt,
+            "今日翻轉": s.get("flips_today", 0),
+        })
+
+    st.dataframe(
+        pd.DataFrame(overview_rows),
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "標的": st.column_config.TextColumn(width="small"),
+            "現價": st.column_config.TextColumn(width="medium"),
+            "信號": st.column_config.TextColumn(width="medium"),
+            "方向": st.column_config.TextColumn(width="small"),
+            "今日翻轉": st.column_config.NumberColumn(width="small"),
+        },
+    )
+
+    st.markdown("---")
+    st.subheader("🔍 個別標的詳情")
+
+    # 下拉式選單（手機友善）
     bot_labels = {k: v["name"] for k, v in BOTS_META.items()}
-    selected = st.radio(
-        "選擇標的",
+    selected = st.selectbox(
+        "選擇標的查看 K 線 + 三刀流均線",
         list(BOTS_META.keys()),
         format_func=lambda k: bot_labels[k],
-        horizontal=True,
         key="bot_selector",
     )
-    st.markdown("---")
     render_bot_panel(selected, state)
 
     st.markdown("---")
