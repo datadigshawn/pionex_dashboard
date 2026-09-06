@@ -66,6 +66,7 @@ from signal_v6 import (
 )
 
 from notifier import get_notifier
+from qsignals.reference import score_reference
 
 
 # ── Pionex API Client (standalone, no Config dependency) ─
@@ -286,6 +287,7 @@ def process_bot(
         log.info("[%s] First run — replaying signal history to establish state...", bot_name.upper())
         replayed = replay_signal_state(closes, lb_p, gy_p, zf_p, dist_pct, disable_bounce)
         sig_state_code = replayed.sig_state
+        qref = score_reference(bot_name, replayed.current_direction).as_dict()
         log.info(
             "[%s] Replay complete: sig_state=%s dir=%s (observe only, no action)",
             bot_name.upper(),
@@ -302,19 +304,24 @@ def process_bot(
             "flips_today": 0,
             "last_flip_date": today_str,
             "initialized": True,
+            "qsignals_reference": qref,
         })
         return "SKIP"  # Don't act on first run
 
     # Apply flip-only state machine
     signal_state = SignalState(sig_state_code)
     direction_changed, new_dir = signal_state.update(raw_signal)
+    qref = score_reference(bot_name, signal_state.current_direction).as_dict()
 
     log.info(
-        "[%s] State: prev=%s | new=%s | flip=%s",
+        "[%s] State: prev=%s | new=%s | flip=%s | qref=%s/%s conf=%s",
         bot_name.upper(),
         SIG_NAMES.get(sig_state_code, "?"),
         SIG_NAMES.get(signal_state.sig_state, "?"),
         direction_changed,
+        qref.get("status"),
+        qref.get("bias"),
+        qref.get("confidence"),
     )
 
     # ── 4. Query current bot status ──
@@ -417,6 +424,7 @@ def process_bot(
                             "sig_state": signal_state.sig_state,
                             "current_direction": signal_state.current_direction,
                             "last_check": datetime.now(timezone.utc).isoformat(),
+                            "qsignals_reference": qref,
                         })
                         return "REBUILD"
                     else:
@@ -444,6 +452,7 @@ def process_bot(
             "flips_today": flips_today,
             "last_flip_date": today_str,
             "initialized": True,
+            "qsignals_reference": qref,
         })
         log.info("[%s] No direction change — KEEP bot running", bot_name.upper())
         return "KEEP"
@@ -468,8 +477,31 @@ def process_bot(
             "last_flip_date": today_str,
             "flip_blocked": True,
             "initialized": True,
+            "qsignals_reference": qref,
         })
         return "SKIP"
+
+    if global_cfg.get("qsignals_block_conflicts", True) and qref.get("status") == "conflict":
+        log.warning(
+            "[%s] FLIP BLOCKED by Q-Signals reference conflict: %s",
+            bot_name.upper(), qref.get("reason"),
+        )
+        save_state(bot_name, {
+            "sig_state": signal_state.sig_state,
+            "current_direction": signal_state.current_direction,
+            "bu_order_id": bu_order_id,
+            "bot_status": bot_status,
+            "bot_trend": bot_trend,
+            "last_check": datetime.now(timezone.utc).isoformat(),
+            "last_price": price,
+            "last_signal": SIG_NAMES.get(raw_signal, "?"),
+            "flips_today": flips_today,
+            "last_flip_date": today_str,
+            "qsignals_conflict_blocked": True,
+            "initialized": True,
+            "qsignals_reference": qref,
+        })
+        return "QSIGNAL_CONFLICT"
 
     # Multi-timeframe confirmation (optional)
     if global_cfg.get("mtf_confirm", False):
@@ -495,6 +527,7 @@ def process_bot(
                 "last_flip_date": today_str,
                 "mtf_blocked": True,
                 "initialized": True,
+                "qsignals_reference": qref,
             })
             return "MTF_BLOCK"
 
@@ -517,6 +550,7 @@ def process_bot(
             "last_flip_date": today_str,
             "price_out_of_range": True,
             "initialized": True,
+            "qsignals_reference": qref,
         })
         return "SKIP"
 
@@ -626,6 +660,7 @@ def process_bot(
         "flips_today": flips_today,
         "last_flip_date": today_str,
         "initialized": True,
+        "qsignals_reference": qref,
     })
 
     if not dry_run:
@@ -691,6 +726,7 @@ def main():
                 "REBUILD_DRY": "REBUILD_DRY",
                 "SKIP": "SKIP",
                 "MTF_BLOCK": "MTF_BLOCK",
+                "QSIGNAL_CONFLICT": "QSIGNAL_CONFLICT",
                 "ERROR": "ERROR !!!",
             }.get(action, action)
             log.info("  %s: %s", name.upper(), label)
