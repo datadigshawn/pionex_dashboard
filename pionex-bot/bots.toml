@@ -4,11 +4,21 @@
 [global]
 interval = "60M"          # Kline interval (Pionex API format: 60M = 1H)
 poll_minutes = 60          # Check every N minutes (match candle close)
-dry_run = true            # LIVE MODE — real trading enabled
+dry_run = true            # ⚠️ true = 只模擬不下單（目前狀態）。改成 false 會用
+                           # 5x 槓桿開真實 Pionex 網格單 —— 不要因為看到舊註解寫
+                           # 「LIVE MODE」就去「修正」這個值（2026-09-05 修：該註解
+                           # 與實際值矛盾，log 實測一直都是 [DRY RUN] Would create）。
 max_flips_per_day = 2      # Max direction changes per symbol per 24h
 cooldown_seconds = 10      # Wait between cancel and create
 log_level = "INFO"
 mtf_confirm = false        # Multi-timeframe: require 4H agreement before flipping
+qsignals_block_conflicts = false # 2026-09-05 關閉否決權。原本 true = Q-Signals 共識
+                           # 與本地訊號相反時禁止換方向，但其資料源 strategies_performance.json
+                           # 由已封存的 quantSignal_clone 產生（2026-05-06 封存），停在 05-01。
+                           # 一份不再更新的快照不該有否決權：實測 08-28~09-04 期間
+                           # USOX/XAUT/PAXG 共 5 次 flip 被 127 天前的回測擋下，
+                           # 且 confidence 永遠是同一個數字（61）——分母已經死了。
+                           # Q-Signals 保留為純參考（網頁 + war-room，皆已標示過期）。
 
 [bots.xaut]
 symbol = "XAUT_USDT_PERP"
