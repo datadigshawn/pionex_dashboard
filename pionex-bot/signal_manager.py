@@ -23,6 +23,13 @@ from pathlib import Path
 import httpx
 import numpy as np
 
+# .env → 本程序 environ（2026-09-06，ADR-14 Phase 0 item 1）
+# 取代啟動腳本原本的 `export $(... .env ...)`：那會把密鑰放進 exec 時的 envp，
+# 任何同使用者程序都能 `ps eww` 被動讀到。改在這裡注入，ps 讀不到（實測）。
+# 必須在 import notifier / 讀取 module 層 os.getenv 的模組之前執行。
+from dotenv import load_dotenv
+load_dotenv()
+
 from utils import load_toml, load_state, save_state, STATE_DIR
 
 # ── Logging ─────────────────────────────────────────────

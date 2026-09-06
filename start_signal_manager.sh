@@ -24,10 +24,12 @@ echo "  Python: $PYTHON"
 echo "  BotDir: $BOT_DIR"
 echo "=================================================="
 
-# 載入 .env
-if [ -f "$SCRIPT_DIR/.env" ]; then
-    export $(grep -v '^#' "$SCRIPT_DIR/.env" | grep -v '^$' | xargs)
-fi
+# .env 不再 export 進環境變數（2026-09-06，ADR-14 Phase 0 item 1）
+# 原本 `export $(... .env ... | xargs)` 會把 PIONEX_API_KEY / PIONEX_API_SECRET /
+# TELEGRAM_BOT_TOKEN / DASHBOARD_TOKEN 放進長跑程序的 environ，任何以同一使用者
+# 身分執行的程序都能用 `ps eww <pid>` 被動讀到 —— 不需要碰 .env 檔就拿得到。
+# 改由 Python 端 load_dotenv() 注入：實測 exec 時傳入的變數 ps 讀得到，
+# 執行中以 setenv 注入的讀不到，因此密鑰不再廣播給整台機器。
 
 cd "$BOT_DIR"
 exec "$PYTHON" signal_manager.py "$@"
