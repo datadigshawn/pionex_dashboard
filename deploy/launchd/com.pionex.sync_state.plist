@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>HardResourceLimits</key>
+	<dict>
+		<key>NumberOfFiles</key>
+		<integer>8192</integer>
+	</dict>
+	<key>Label</key>
+	<string>com.pionex.sync_state</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/shawnclaw/autobot/investing/crypto/autobot_pionex/.venv/bin/python</string>
+		<string>/Users/shawnclaw/autobot/investing/crypto/autobot_pionex/streamlit_app/sync_state.py</string>
+	</array>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>SoftResourceLimits</key>
+	<dict>
+		<key>NumberOfFiles</key>
+		<integer>4096</integer>
+	</dict>
+	<key>StandardErrorPath</key>
+	<string>/Users/shawnclaw/Library/Logs/autobot/com.pionex.sync_state.err.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/shawnclaw/Library/Logs/autobot/com.pionex.sync_state.out.log</string>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Minute</key>
+		<integer>10</integer>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/Users/shawnclaw/autobot/investing/crypto/autobot_pionex</string>
+</dict>
+</plist>

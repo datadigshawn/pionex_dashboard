@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>Label</key>
+	<string>com.qsignals.render</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/shawnclaw/autobot/investing/agent/buffetAgent/venv/bin/python</string>
+		<string>/Users/shawnclaw/autobot/investing/crypto/autobot_pionex/qsignals_site/scripts/render.py</string>
+	</array>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>StandardErrorPath</key>
+	<string>/Users/shawnclaw/Library/Logs/autobot/com.qsignals.render.err.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/shawnclaw/Library/Logs/autobot/com.qsignals.render.out.log</string>
+	<key>StartInterval</key>
+	<integer>1800</integer>
+	<key>WorkingDirectory</key>
+	<string>/Users/shawnclaw/autobot/investing/crypto/autobot_pionex/qsignals_site</string>
+</dict>
+</plist>

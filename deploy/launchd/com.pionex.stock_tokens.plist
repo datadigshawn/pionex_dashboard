@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>KeepAlive</key>
+	<true/>
+	<key>Label</key>
+	<string>com.pionex.stock_tokens</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/shawnclaw/autobot/investing/crypto/autobot_pionex/start_stock_tokens.sh</string>
+		<string>--loop</string>
+		<string>--interval-min</string>
+		<string>60</string>
+		<string>--weekend-min</string>
+		<string>20</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>StandardErrorPath</key>
+	<string>/Users/shawnclaw/Library/Logs/autobot/com.pionex.stock_tokens.err.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/shawnclaw/Library/Logs/autobot/com.pionex.stock_tokens.out.log</string>
+	<key>WorkingDirectory</key>
+	<string>/Users/shawnclaw/autobot/investing/crypto/autobot_pionex</string>
+</dict>
+</plist>
